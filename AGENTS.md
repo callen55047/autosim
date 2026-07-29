@@ -1,227 +1,116 @@
-# AutoSim - Twin Stick Shooter Game
+# AUTOSIM — Agent Guide
 
 ## Project Overview
 
-AutoSim is a top-down twin-stick shooter game built with Three.js and Cannon.js physics engine. The game features a player-controlled character that can move independently from aiming direction, physically simulated objects, and a health system with UI feedback.
+AUTOSIM is a WebGPU snow-rendering playground built on Babylon.js with hand-written WGSL shaders. It is forked from [Noniv/snowflow_demo](https://github.com/Noniv/snowflow_demo) and used to experiment with rendering variants and new assets.
+
+**Requires WebGPU** — no WebGL fallback. If `navigator.gpu` is unavailable, the app stops at the boot screen.
 
 ## Technology Stack
 
-### Core Technologies
-- **Three.js** (v0.160.0): 3D graphics rendering library
-- **Cannon-es** (v0.20.0): Physics simulation engine (maintained fork of Cannon.js)
-- **Vite** (v5.0.0): Build tool and development server
-- **ES6 Modules**: Modern JavaScript module system
-
-### Why Cannon-es Instead of PhysX?
-While PhysX is a powerful physics engine (primarily used in Unity/Unreal), for web-based Three.js projects, Cannon-es (the maintained fork of Cannon.js) is the standard choice because:
-- Native JavaScript implementation (no WebAssembly overhead)
-- Excellent Three.js integration
-- Active community and maintenance
-- Lightweight and performant for web games
-- Easy to use API
-- Modern ES6 module support
+- **Babylon.js** (`@babylonjs/core`, `@babylonjs/materials` v9.18+): scene graph, materials, render targets
+- **WGSL**: all shading, deformation sim, bake passes, post-processing
+- **Vite** (v8+): dev server, `?raw` WGSL imports, `esnext` build target
 
 ## Project Structure
 
 ```
 autosim/
-├── index.html              # Main HTML entry point
-├── package.json            # Dependencies and scripts
-├── vite.config.js         # Vite configuration
-├── AGENTS.md              # This file - project documentation
-├── PROGRESS.md            # Development progress tracking
+├── index.html              # boot screen, canvas (#view), WebGPU gate
+├── package.json
+├── vite.config.js          # port 5173, esnext, .hdr/.env assets
+├── LICENSE                 # MIT (upstream)
+├── public/                 # static assets (music, future variants)
 ├── src/
-│   ├── main.js            # Application entry point
-│   ├── game/
-│   │   ├── Game.js        # Main game loop and state management
-│   │   ├── Player.js      # Player character with controls
-│   │   ├── PhysicsWorld.js # Cannon-es physics world setup
-│   │   └── Level.js       # Level geometry and physics objects
-│   └── ui/
-│       └── UIManager.js    # Health UI and game state display
+│   ├── main.js             # entry point, frame loop, globalThis.AUTOSIM
+│   ├── core/               # settings (S), input, camera rig, perf, loading
+│   ├── terrain/            # heightfield bake, clipmap mesh, deformation buffer
+│   ├── render/             # sky/IBL, shadow cascades, depth prepass
+│   ├── character/          # procedural skeleton, cloth, snow contact
+│   ├── vfx/                # particles, surf wake
+│   ├── spells/             # five spells, water body, spell lights
+│   ├── post/               # TAA, bloom, DOF, SSR, tonemap chain
+│   ├── ui/overlay.js       # F1 settings + perf overlay
+│   └── shaders/            # WGSL sources; registry.js loads into ShaderStore
+│       └── lib/            # shared #include fragments
 ```
 
-## Core Components
+## Architecture
 
-### Game.js
-Main game controller that:
-- Initializes Three.js scene, camera, and renderer
-- Sets up top-down orthographic camera
-- Manages game loop (update/render cycle)
-- Handles input (keyboard and mouse)
-- Coordinates all game systems
+### Frame loop (`src/main.js`)
 
-### Player.js
-Player character implementation:
-- Cylindrical mesh with green material
-- Physics body with Cannon-es
-- WASD movement controls
-- Mouse-based aiming direction indicator (red cone)
-- Health system (100 HP max)
-- Movement speed: 5 units/second
+1. Input + camera rig update
+2. Character controller, cloth solve, snow contact
+3. Spell system, terrain deformation scroll/splat
+4. Wake + spray VFX
+5. Babylon render (terrain, character, sky, shadows, spells, post chain)
+6. Overlay perf readouts
 
-### PhysicsWorld.js
-Physics simulation setup:
-- Cannon-es world with gravity (-9.82 m/s²)
-- Ground plane (infinite, non-moving)
-- Broadphase collision detection
-- Material properties for friction and restitution
+`globalThis.AUTOSIM` is assigned after boot with live handles: `engine`, `scene`, `rig`, `character`, `terrain`, `spells`, `overlay`, `S` (settings), etc.
 
-### Level.js
-Level geometry and objects:
-- Ground plane (40x40 units) with grid helper
-- 10 physics boxes scattered around the level
-- Each box has visual mesh and physics body
-- Boxes can be pushed and interact with player
+### Settings (`src/core/settings.js`)
 
-### UIManager.js
-User interface management:
-- Health bar display (0-100%)
-- Health text (current/max)
-- Color-coded health bar (green/yellow/red)
-- Updates in real-time with game state
+`S` is a flat object read every frame — sun, wind, deformation, post, toggles. `SCHEMA` drives the overlay widgets. `onChange` hooks let systems rebuild targets or re-freeze materials when a slider needs more than a next-frame sample.
 
-## Controls
+**Natural seam for variants**: preset objects or variant modules that patch `S` defaults and `SCHEMA` subsets.
 
-- **WASD**: Move player character
-  - W: Forward
-  - S: Backward
-  - A: Left
-  - D: Right
-- **Mouse Movement**: Aim direction (red cone indicator)
-- **Mouse Click**: Shoot (coming soon)
+### Shader registration (`src/shaders/registry.js`)
 
-## Game Features
+Import once before any material construction. Registers:
+- `lib/*.wgsl` as `#include<...>` fragments in Babylon's ShaderStore
+- Full vertex/fragment shaders as `<name>VertexShader` / `<name>PixelShader`
 
-### Current Features
-1. ✅ Top-down camera view
-2. ✅ Player character with physics
-3. ✅ Twin-stick controls (WASD movement + mouse aim)
-4. ✅ Physically simulated boxes (10 boxes)
-5. ✅ Health system (100 HP)
-6. ✅ Health UI with visual bar
-7. ✅ Physics interactions (player can push boxes)
-8. ✅ Shadows and lighting
-9. ✅ Grid helper for spatial reference
+Vite loads `.wgsl` via `?raw`. Shared includes (e.g. `terrain.wgsl`, `deform.wgsl`) must stay identical between bake passes and runtime materials.
 
-### Planned Features
-- [ ] Shooting mechanics
-- [ ] Enemy AI
-- [ ] Projectile physics
-- [ ] Damage system
-- [ ] Sound effects
-- [ ] Particle effects
-- [ ] Multiple levels
-- [ ] Score system
-- [ ] Power-ups
-- [ ] Game over screen
+### Terrain
 
-## Development Workflow
+- **Clipmap**: single static mesh, vertex shader does CDLOD + displacement
+- **Heightfield**: baked once to 4096² RG32F, mirrored to CPU for character grounding
+- **Deformation**: toroidal 2048² RGBA16F ping-pong buffer; feet, wake, and spells write via shared `brush()` in WGSL
 
-### Setup
+### Rendering notes
+
+- Custom 3-cascade PCSS shadows (Babylon's cascade generator incompatible with procedural terrain)
+- Depth prepass feeds TAA, bloom, shafts, DOF, SSR
+- No runtime texture/mesh assets for core content — all procedural GPU generation
+
+## Development
+
 ```bash
 cd autosim
 npm install
-```
-
-### Development
-```bash
-npm run dev
-```
-Starts Vite dev server on http://localhost:3000
-
-### Build
-```bash
+npm run dev      # http://localhost:5173 (opens browser)
 npm run build
-```
-Creates production build in `dist/` folder
-
-### Preview Production Build
-```bash
 npm run preview
 ```
 
-## Architecture Decisions
+## Controls
 
-### Top-Down Orthographic Camera
-- Provides clear view of gameplay area
-- No perspective distortion
-- Easy to understand spatial relationships
-- Standard for twin-stick shooters
+| Input | Action |
+|-------|--------|
+| Click | pointer capture |
+| WASD | move (camera-relative) |
+| Mouse + wheel | look, zoom |
+| Shift | sprint |
+| RMB hold | snow-surf / wake |
+| 1–5 | spells |
+| F1 or `` ` `` | settings overlay |
 
-### Physics-Based Movement
-- Player uses physics body for realistic interactions
-- Can push boxes and be affected by collisions
-- Smooth movement with velocity-based control
-- Friction applied when not moving
+## Adding assets
 
-### Modular Component System
-- Each game system is a separate class
-- Easy to extend and modify
-- Clear separation of concerns
-- Game.js acts as coordinator
+- Place static files under `public/` (served at `/`)
+- autosim's `.gitignore` allows images/audio/video (unlike upstream snowflow_demo)
+- Procedural content stays in WGSL/JS — do not add authored meshes/textures to core paths without a deliberate variant design
 
-### Event-Based UI Updates
-- Game state updates trigger UI callbacks
-- Decoupled UI from game logic
-- Easy to add more UI elements
+## Upstream reference
 
-## Performance Considerations
+Pristine upstream copy lives at `/Users/eganc/repos/snowflow_demo` (not modified). Diff against it when porting upstream fixes or comparing variant behavior.
 
-- Physics simulation runs at fixed timestep (60fps)
-- Shadow maps optimized for top-down view
-- Limited number of physics objects (10 boxes + player)
-- Efficient broadphase collision detection
+Previous autosim content (Three.js twin-stick shooter) is preserved in git history before the AUTOSIM migration commit.
 
-## Future Enhancements
+## Common pitfalls
 
-### Physics Improvements
-- Consider Rapier.js for better performance if needed
-- Add compound shapes for complex objects
-- Implement triggers for game events
-
-### Graphics Improvements
-- Add textures to objects
-- Implement post-processing effects
-- Add particle systems
-- Improve lighting with multiple light sources
-
-### Gameplay Improvements
-- Add enemy spawning system
-- Implement weapon variety
-- Add power-up system
-- Create level progression
-
-## Troubleshooting
-
-### Common Issues
-
-**Physics objects falling through ground:**
-- Check that ground body is added to physics world
-- Verify ground plane rotation is correct
-
-**Player not moving:**
-- Check keyboard event listeners
-- Verify physics body is not kinematic
-
-**UI not updating:**
-- Check that update callbacks are registered
-- Verify game state is being updated
-
-**Boxes not visible:**
-- Check that meshes are added to scene
-- Verify camera position and view
-
-## Resources
-
-- [Three.js Documentation](https://threejs.org/docs/)
-- [Cannon-es Documentation](https://github.com/pmndrs/cannon-es)
-- [Vite Documentation](https://vitejs.dev/)
-
-## Notes
-
-- This is a learning project for Three.js and physics simulation
-- Code is structured for clarity and extensibility
-- Performance optimizations can be added as needed
-- All game logic is client-side (no server required)
-
+- **Shader drift**: height bake and snow material must share the same `terrain.wgsl` / `deform.wgsl` includes
+- **Pipeline compile stalls**: new materials must be `isReady()`-gated during loading, not first use mid-frame
+- **WebGPU only**: do not assume WebGL extensions or float texture filtering — main.js warns if `float32-filterable` is missing
+- **Console handle**: use `AUTOSIM`, not upstream's `SNOWFLOW`
