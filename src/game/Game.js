@@ -43,6 +43,10 @@ export class Game {
     this.fpsSamples = [];
     this.fpsSampleCount = 30; // Average over 30 frames
 
+    // Audio
+    this.backgroundMusic = null;
+    this.musicVolume = 0.5; // Default volume (0-1)
+
     this.init();
   }
 
@@ -115,9 +119,56 @@ export class Game {
     // Handle input
     this.setupInput();
     
+    // Setup background music
+    this.setupAudio();
+    
     // Test render to verify everything works
     this.render();
     console.log('Initial render complete');
+  }
+
+  setupAudio() {
+    // Create audio element for background music
+    this.backgroundMusic = new Audio('/music/main_gameplay_loop1.mp3');
+    this.backgroundMusic.loop = true;
+    this.backgroundMusic.volume = this.musicVolume;
+    
+    // Audio requires user interaction to play (browser autoplay policy)
+    // We'll start music on first user interaction
+    const startMusic = () => {
+      if (this.backgroundMusic) {
+        this.backgroundMusic.play().then(() => {
+          console.log('Background music started');
+        }).catch(err => {
+          console.warn('Could not play background music:', err);
+        });
+      }
+      // Remove listeners after first interaction
+      window.removeEventListener('click', startMusic);
+      window.removeEventListener('keydown', startMusic);
+    };
+    
+    window.addEventListener('click', startMusic);
+    window.addEventListener('keydown', startMusic);
+    
+    console.log('Audio system initialized');
+  }
+
+  setMusicVolume(volume) {
+    this.musicVolume = Math.max(0, Math.min(1, volume));
+    if (this.backgroundMusic) {
+      this.backgroundMusic.volume = this.musicVolume;
+    }
+  }
+
+  toggleMusic() {
+    if (this.backgroundMusic) {
+      if (this.backgroundMusic.paused) {
+        this.backgroundMusic.play();
+      } else {
+        this.backgroundMusic.pause();
+      }
+    }
   }
 
   setupInput() {
